@@ -172,14 +172,14 @@ export function SearchPanel({
       <About open={aboutOpen} onOpenChange={setAboutOpen} />
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[1000] flex flex-col gap-2 md:right-auto md:w-[380px]">
         <div className="pointer-events-auto flex items-center gap-2">
-          <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg border bg-background p-1 shadow-sm md:flex-none md:w-[240px]">
+          <div className="grid h-[42px] min-w-0 flex-1 grid-cols-2 gap-1 rounded-lg border bg-background p-1 shadow-sm">
             {(["bus", "metro"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => onMode(m)}
                 aria-pressed={mode === m}
-                className={`flex items-center justify-center gap-2 rounded-md py-1.5 text-sm font-medium transition-colors ${
+                className={`flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors ${
                   mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 }`}
               >

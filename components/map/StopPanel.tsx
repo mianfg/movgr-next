@@ -15,7 +15,7 @@ import { getLlegadasMetroParada } from "@/lib/metro";
 import { SelectedStop } from "@/lib/stops";
 
 import { LineBadge } from "./LineBadge";
-import { NetworkMark } from "./NetworkMark";
+import { StopGlyph, StopPill } from "./NetworkMark";
 
 function Loading({ text }: { text: string }) {
   return (
@@ -76,22 +76,40 @@ function usePolling<T>(load: () => Promise<T | null>, key: string, every: number
 
 function BusArrivals({ parada, busLineasMap }: { parada: ParadaBus; busLineasMap: Map<string, LineaBus> }) {
   const { data, loading } = usePolling<LlegadasBus>(() => getLlegadasBus(parada.id), String(parada.id), 10000);
-  if (loading && !data) return <Loading text="Cargando llegadas..." />;
-  if (!data || data.proximos.length === 0) return <Empty text="No hay autobuses aproximándose" />;
+  if (loading && !data) return <Loading text="Cargando datos..." />;
+
+  // One row per line with its next times, titled with the line's own name from the API
+  // (the `destino` of each arrival comes in capitals), like the iOS app.
+  const groups: { id: string; linea: LineaBus; minutes: number[]; destino: string }[] = [];
+  for (const proximo of data?.proximos ?? []) {
+    let group = groups.find((g) => g.id === proximo.linea.id);
+    if (!group) {
+      group = { id: proximo.linea.id, linea: proximo.linea, minutes: [], destino: proximo.destino };
+      groups.push(group);
+    }
+    group.minutes.push(proximo.minutos);
+  }
+  groups.forEach((g) => g.minutes.sort((a, b) => a - b));
+  groups.sort((a, b) => a.minutes[0] - b.minutes[0]);
+
+  if (groups.length === 0) return <Empty text="No hay autobuses aproximándose" />;
   return (
-    <div className="flex flex-col divide-y">
-      {data.proximos.map((proximo, i) => {
-        const info = busLineasMap.get(proximo.linea.id);
+    <div className="flex flex-col">
+      {groups.map((group) => {
+        const info = busLineasMap.get(group.id);
         return (
-          <div key={i} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+          <div key={group.id} className="flex min-h-11 items-center gap-3 py-1">
             <LineBadge
-              id={proximo.linea.id}
-              color={info?.color || proximo.linea.color}
-              textColor={info?.text_color || proximo.linea.text_color}
-              size="sm"
+              id={group.id}
+              color={info?.color || group.linea.color}
+              textColor={info?.text_color || group.linea.text_color}
             />
-            <div className="min-w-0 flex-1 truncate text-sm">{proximo.destino}</div>
-            <Minutes minutes={proximo.minutos} />
+            <div className="min-w-0 flex-1 truncate text-sm">{info?.nombre || group.linea.nombre || group.destino || group.id}</div>
+            <div className="flex flex-shrink-0 gap-1.5">
+              {group.minutes.slice(0, 3).map((m, i) => (
+                <Minutes key={i} minutes={m} />
+              ))}
+            </div>
           </div>
         );
       })}
@@ -147,21 +165,19 @@ type StopPanelProps = {
  */
 export function StopPanel({ stop, busLineasMap, favorite, onFavorite, onClose, ctagrFocus, onCtagrFocus, onVehicles }: StopPanelProps) {
   if (!stop) return null;
-  const subtitle =
-    stop.type === "bus"
-      ? `Parada ${stop.parada.id}`
-      : stop.type === "ctagr"
-        ? `Consorcio · ${stop.parada.id}${stop.parada.municipio ? ` · ${stop.parada.municipio}` : ""}`
-        : "Metro de Granada";
-
   return (
-    <div className="absolute inset-x-0 bottom-0 z-[900] md:inset-x-auto md:bottom-auto md:left-3 md:top-[68px] md:w-[380px]">
-      <div className="flex max-h-[52dvh] flex-col rounded-t-lg border bg-background shadow-sm md:max-h-[calc(100dvh-84px)] md:rounded-lg">
+    <div className="absolute inset-x-0 bottom-0 z-[900] md:inset-x-auto md:bottom-auto md:left-3 md:top-[116px] md:w-[380px]">
+      <div className="flex max-h-[52dvh] flex-col rounded-t-lg border bg-background shadow-sm md:max-h-[calc(100dvh-132px)] md:rounded-lg">
         <div className="flex items-start gap-3 border-b p-3">
-          <NetworkMark type={stop.type} />
+          <StopGlyph type={stop.type} />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold leading-6">{stop.parada.nombre}</h2>
-            <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+            <h2 className="flex items-center gap-2 text-sm font-semibold leading-6">
+              <StopPill type={stop.type} code={String(stop.parada.id)} />
+              <span className="truncate">{stop.parada.nombre}</span>
+            </h2>
+            {stop.type === "ctagr" && stop.parada.municipio && (
+              <p className="truncate text-xs text-muted-foreground">Consorcio · {stop.parada.municipio}</p>
+            )}
           </div>
           <Button
             variant="ghost"
@@ -179,6 +195,7 @@ export function StopPanel({ stop, busLineasMap, favorite, onFavorite, onClose, c
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-6 md:pb-3">
+          <h3 className="mb-2 text-sm font-semibold">Próximos buses</h3>
           {stop.type === "bus" && <BusArrivals parada={stop.parada} busLineasMap={busLineasMap} />}
           {stop.type === "ctagr" && <CtagrArrivals parada={stop.parada} focus={ctagrFocus} onFocus={onCtagrFocus} onVehicles={onVehicles} />}
           {stop.type === "metro" && <MetroArrivals parada={stop.parada} />}

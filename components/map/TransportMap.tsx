@@ -33,17 +33,28 @@ import {
   stopKey,
 } from "@/lib/stops";
 
+import { DireccionMetro } from "@/interfaces/metro";
+import { MetroPanel } from "./MetroPanel";
 import { CTAGR_COLOR, METRO_COLOR } from "./NetworkMark";
-import { SearchPanel } from "./SearchPanel";
+import { Mode, SearchPanel } from "./SearchPanel";
 import { StopPanel } from "./StopPanel";
 
 const GRANADA_CENTER: L.LatLngExpression = [37.176, -3.599];
 /** Below this zoom there are too many stops to draw; the search and the locate button still work. */
 const MIN_STOP_ZOOM = 13;
 
-// OpenStreetMap has no dark tiles: in dark mode the light ones are inverted by a CSS filter (globals.css).
-const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+// Esri's gray canvases: quiet, flat basemaps (light and dark) so the stops and lines are what stands out.
+const BASEMAP = {
+  light: {
+    base: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+  },
+  dark: {
+    base: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+  },
+} as const;
+const TILE_ATTRIBUTION = "Esri, HERE, Garmin, &copy; OpenStreetMap contributors";
 
 const ctagrIcon = L.divIcon({
   className: "",
@@ -61,13 +72,12 @@ const vehicleIcon = L.divIcon({
 
 function ThemeAwareTiles() {
   const { resolvedTheme } = useTheme();
+  const tiles = BASEMAP[resolvedTheme === "dark" ? "dark" : "light"];
   return (
-    <TileLayer
-      attribution={TILE_ATTRIBUTION}
-      url={TILES}
-      maxZoom={19}
-      className={resolvedTheme === "dark" ? "movgr-dark-tiles" : ""}
-    />
+    <>
+      <TileLayer key={`${tiles.base}`} attribution={TILE_ATTRIBUTION} url={tiles.base} maxNativeZoom={16} maxZoom={19} />
+      <TileLayer key={`${tiles.labels}`} url={tiles.labels} maxNativeZoom={16} maxZoom={19} pane="shadowPane" />
+    </>
   );
 }
 
@@ -110,7 +120,7 @@ type LayersProps = {
   ctagrStops: ParadaCtagr[];
   busLineasMap: Map<string, LineaBus>;
   networks: Networks;
-  metroVisible: boolean;
+  mode: Mode;
   lines: boolean;
   selected: SelectedStop | null;
   busDetails: Record<string, LineaBusDetail>;
@@ -129,7 +139,7 @@ function Layers({
   ctagrStops,
   busLineasMap,
   networks,
-  metroVisible,
+  mode,
   lines,
   selected,
   busDetails,
@@ -140,7 +150,8 @@ function Layers({
   position,
   onSelect,
 }: LayersProps) {
-  const visible = view != null && view.zoom >= MIN_STOP_ZOOM;
+  const metroVisible = mode === "metro";
+  const visible = mode === "bus" && view != null && view.zoom >= MIN_STOP_ZOOM;
   const inView = useCallback(
     (lat?: number, lon?: number) => lat != null && lon != null && !!view && view.bounds.contains([lat, lon]),
     [view]
@@ -202,7 +213,7 @@ function Layers({
 
   return (
     <>
-      {metroVisible && lines && metroDetail?.shapes.map((shape, i) => (
+      {metroVisible && metroDetail?.shapes.map((shape, i) => (
         <Polyline key={`metro-${i}`} positions={route(shape.points)} pathOptions={{ color: METRO_COLOR, weight: 4, opacity: 0.8 }} />
       ))}
       {busRoutes}
@@ -281,7 +292,7 @@ function Layers({
 export function TransportMap() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { networks, lines, metro, setNetworks, setLines, setMetro } = useSettings();
+  const { networks, lines, setNetworks, setLines } = useSettings();
   const places = usePlaces();
 
   const [busStops, setBusStops] = useState<ParadaBus[]>([]);
@@ -293,6 +304,9 @@ export function TransportMap() {
   const [ctagrDetails, setCtagrDetails] = useState<Record<string, LineaBusDetail>>({});
   const [loading, setLoading] = useState(true);
   const [vehicles, setVehicles] = useState<VehiculoCtagr[]>([]);
+  const [mode, setModeState] = useState<Mode>("bus");
+  const [direccion, setDireccion] = useState<DireccionMetro>(DireccionMetro.Armilla);
+  const [inverted, setInverted] = useState(false);
 
   const [selected, setSelected] = useState<SelectedStop | null>(null);
   const [ctagrFocus, setCtagrFocus] = useState<CtagrFocus>(null);
@@ -304,6 +318,27 @@ export function TransportMap() {
     mapRef.current = map;
   }, []);
   const handledUrl = useRef<string | null>(null);
+  const selectedStopRef = useRef<SelectedStop | null>(null);
+  const direccionRef = useRef(direccion);
+  direccionRef.current = direccion;
+  selectedStopRef.current = selected;
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlMode = params.get("mode");
+    if (urlMode === "metro") setModeState("metro");
+    else if (urlMode) setModeState("bus");
+    else if (localStorage.getItem("movgr.mode") === "metro") setModeState("metro");
+    const sentido = params.get("sentido");
+    try {
+      const stored = JSON.parse(localStorage.getItem("direccionMetro") ?? "null");
+      if (sentido === DireccionMetro.Albolote || sentido === DireccionMetro.Armilla) setDireccion(sentido);
+      else if (stored === DireccionMetro.Albolote || stored === DireccionMetro.Armilla) setDireccion(stored);
+      setInverted(JSON.parse(localStorage.getItem("metroInvert") ?? "false") === true);
+    } catch {
+      // Unreadable stored preferences: keep the defaults.
+    }
+  }, []);
 
   const busLineasMap = useMemo(() => new Map(busLineas.map((l) => [l.id, l])), [busLineas]);
   const index = useMemo(() => buildIndex(busStops, metroStops, ctagrStops), [busStops, metroStops, ctagrStops]);
@@ -324,11 +359,14 @@ export function TransportMap() {
   }, []);
 
   const syncUrl = useCallback(
-    (stop: SelectedStop | null) => {
+    (stop: SelectedStop | null, nextMode: Mode, sentido?: DireccionMetro) => {
       const params = new URLSearchParams();
       if (stop) {
         params.set("mode", stop.type);
         params.set("id", String(stop.parada.id));
+        if (stop.type === "metro" && sentido) params.set("sentido", sentido);
+      } else if (nextMode === "metro") {
+        params.set("mode", "metro");
       }
       const query = params.toString();
       handledUrl.current = query;
@@ -342,8 +380,8 @@ export function TransportMap() {
       setCtagrFocus(null);
       setVehicles([]);
       setSelected(stop);
-      syncUrl(stop);
-      places.addRecent({
+      syncUrl(stop, stop.type === "metro" ? "metro" : "bus", direccionRef.current);
+      if (stop.type !== "metro") places.addRecent({
         type: stop.type,
         id: String(stop.parada.id),
         nombre: stop.parada.nombre,
@@ -364,8 +402,36 @@ export function TransportMap() {
 
   const close = useCallback(() => {
     setSelected(null);
-    syncUrl(null);
-  }, [syncUrl]);
+    syncUrl(null, mode);
+  }, [syncUrl, mode]);
+
+  const changeMode = useCallback(
+    (next: Mode) => {
+      setModeState(next);
+      localStorage.setItem("movgr.mode", next);
+      setSelected(null);
+      setVehicles([]);
+      syncUrl(null, next);
+    },
+    [syncUrl]
+  );
+
+  const changeDireccion = useCallback(
+    (next: DireccionMetro) => {
+      setDireccion(next);
+      localStorage.setItem("direccionMetro", JSON.stringify(next));
+      const current = selectedStopRef.current;
+      if (current?.type === "metro") syncUrl(current, "metro", next);
+    },
+    [syncUrl]
+  );
+
+  const toggleInverted = useCallback(() => {
+    setInverted((value) => {
+      localStorage.setItem("metroInvert", JSON.stringify(!value));
+      return !value;
+    });
+  }, []);
 
   // Permalinks: /map?mode=bus|metro|ctagr&id=… (also what /bus, /metro and /ctagr redirect to).
   useEffect(() => {
@@ -388,7 +454,7 @@ export function TransportMap() {
     handledUrl.current = query;
     if (stop.type === "ctagr" && networks === "urban") setNetworks("both");
     if (stop.type === "bus" && networks === "consorcio") setNetworks("both");
-    if (stop.type === "metro" && !metro) setMetro(true);
+    setModeState(stop.type === "metro" ? "metro" : "bus");
     select(stop, { fly: true });
     // The URL is read again only when a list of stops arrives or the link itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -447,6 +513,9 @@ export function TransportMap() {
     [index, select]
   );
 
+  const busFavorites = useMemo(() => places.favorites.filter((f) => f.type !== "metro"), [places.favorites]);
+  const busRecents = useMemo(() => places.recents.filter((r) => r.type !== "metro"), [places.recents]);
+
   const selectedRef = selected ? { type: selected.type, id: String(selected.parada.id) } : null;
   const toggleFavorite = () => {
     if (!selected || !selectedRef) return;
@@ -476,7 +545,7 @@ export function TransportMap() {
           ctagrStops={ctagrStops}
           busLineasMap={busLineasMap}
           networks={networks}
-          metroVisible={metro}
+          mode={mode}
           lines={lines}
           selected={selected}
           busDetails={busDetails}
@@ -493,29 +562,25 @@ export function TransportMap() {
         index={index}
         loading={loading}
         networks={networks}
-        metroVisible={metro}
+        mode={mode}
+        onMode={changeMode}
         lines={lines}
         onNetworks={(value) => {
           setNetworks(value);
           if ((selected?.type === "ctagr" && value === "urban") || (selected?.type === "bus" && value === "consorcio")) close();
         }}
-        onMetro={(value) => {
-          setMetro(value);
-          if (!value && selected?.type === "metro") close();
-        }}
         onLines={setLines}
-        favorites={places.favorites}
-        recents={places.recents}
+        favorites={busFavorites}
+        recents={busRecents}
         onClearRecents={places.clearRecents}
         position={position ? { lat: position.lat, lon: position.lng } : null}
         onLocate={locate}
         onPick={pickItem}
         onPickRef={pickRef}
-        metroStops={metroStops}
       />
 
       <div
-        className={`absolute right-3 z-[800] flex flex-col gap-2 ${selected ? "bottom-[calc(52dvh+12px)] md:bottom-6" : "bottom-6"}`}
+        className={`absolute right-3 z-[800] flex flex-col gap-2 ${mode === "metro" ? "bottom-[calc(58dvh+12px)] md:bottom-6" : selected ? "bottom-[calc(52dvh+12px)] md:bottom-6" : "bottom-6"}`}
       >
         <div className="hidden flex-col overflow-hidden rounded-lg border bg-background shadow-sm md:flex">
           <Button variant="ghost" size="icon" className="rounded-none" onClick={() => mapRef.current?.zoomIn()} aria-label="Acercar">
@@ -530,14 +595,30 @@ export function TransportMap() {
         </Button>
       </div>
 
-      {view && view.zoom < MIN_STOP_ZOOM && (
+      {mode === "bus" && view && view.zoom < MIN_STOP_ZOOM && (
         <div className="pointer-events-none absolute bottom-6 left-1/2 z-[800] -translate-x-1/2 rounded-full border bg-background px-3 py-1.5 text-xs text-muted-foreground shadow-sm">
           Acerca el mapa para ver las paradas
         </div>
       )}
 
+      {mode === "metro" && (
+        <div className="absolute inset-x-0 bottom-0 z-[900] md:inset-x-auto md:bottom-auto md:left-3 md:top-[64px] md:w-[380px]">
+          <MetroPanel
+            selectedId={selected?.type === "metro" ? selected.parada.id : null}
+            direccion={direccion}
+            inverted={inverted}
+            onSelect={(id) => {
+              const parada = metroStops.find((m) => m.id === id);
+              if (parada) select({ type: "metro", parada }, { fly: true });
+            }}
+            onDireccion={changeDireccion}
+            onInvert={toggleInverted}
+          />
+        </div>
+      )}
+
       <StopPanel
-        stop={selected}
+        stop={mode === "bus" ? selected : null}
         busLineasMap={busLineasMap}
         favorite={selectedRef ? places.isFavorite(selectedRef.type, selectedRef.id) : false}
         onFavorite={toggleFavorite}

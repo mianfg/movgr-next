@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/drawer";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { LlegadasBus, LineaBus, ParadaBus } from "@/interfaces/bus";
+import { ParadaCtagr } from "@/interfaces/ctagr";
+import { CtagrArrivals, CtagrFocus } from "@/components/ctagr/CtagrArrivals";
 import { DireccionMetro, LlegadasMetro, ParadaMetro } from "@/interfaces/metro";
 import { getLlegadasBus } from "@/lib/bus";
 import { getLlegadasMetroParada } from "@/lib/metro";
@@ -22,12 +24,15 @@ import { LineBadge } from "./LineBadge";
 type SelectedStop =
   | { type: "bus"; parada: ParadaBus }
   | { type: "metro"; parada: ParadaMetro }
+  | { type: "ctagr"; parada: ParadaCtagr }
   | null;
 
 type StopDrawerProps = {
   selectedStop: SelectedStop;
   onClose: () => void;
   busLineasMap: Map<string, LineaBus>;
+  ctagrFocus?: CtagrFocus;
+  onCtagrFocus?: (focus: CtagrFocus) => void;
 };
 
 function BusArrivals({ parada, busLineasMap }: { parada: ParadaBus; busLineasMap: Map<string, LineaBus> }) {
@@ -188,7 +193,7 @@ function MetroArrivals({ parada }: { parada: ParadaMetro }) {
   );
 }
 
-export function StopDrawer({ selectedStop, onClose, busLineasMap }: StopDrawerProps) {
+export function StopDrawer({ selectedStop, onClose, busLineasMap, ctagrFocus = null, onCtagrFocus = () => undefined }: StopDrawerProps) {
   return (
     <Drawer open={selectedStop !== null} onOpenChange={(open) => !open && onClose()}>
       <DrawerContent>
@@ -206,6 +211,18 @@ export function StopDrawer({ selectedStop, onClose, busLineasMap }: StopDrawerPr
                 </DrawerDescription>
               </>
             )}
+            {selectedStop?.type === "ctagr" && (
+              <>
+                <DrawerTitle className="flex items-center gap-2">
+                  <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md bg-[#15803d]"><BusFrontIcon className="h-3 w-3 text-white" /></span>
+                  <span className="truncate">{selectedStop.parada.nombre}</span>
+                </DrawerTitle>
+                <DrawerDescription>
+                  <Badge variant="outline" className="mr-1">Consorcio · {selectedStop.parada.id}</Badge>
+                  {selectedStop.parada.municipio}
+                </DrawerDescription>
+              </>
+            )}
             {selectedStop?.type === "metro" && (
               <>
                 <DrawerTitle className="flex items-center gap-2">
@@ -219,6 +236,13 @@ export function StopDrawer({ selectedStop, onClose, busLineasMap }: StopDrawerPr
           <div className="px-4">
             {selectedStop?.type === "bus" && (
               <BusArrivals parada={selectedStop.parada} busLineasMap={busLineasMap} />
+            )}
+            {selectedStop?.type === "ctagr" && (
+              <ScrollArea className="max-h-[36dvh]">
+                <div className="pr-3">
+                  <CtagrArrivals parada={selectedStop.parada} focus={ctagrFocus} onFocus={onCtagrFocus} />
+                </div>
+              </ScrollArea>
             )}
             {selectedStop?.type === "metro" && (
               <MetroArrivals parada={selectedStop.parada} />

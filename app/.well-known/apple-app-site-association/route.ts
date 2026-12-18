@@ -6,7 +6,7 @@ const association = {
     details: [
       {
         appID: "F8DS796RUT.me.mianfg.movgr",
-        paths: ["/", "/bus*", "/metro*", "/map*"],
+        paths: ["/", "/bus*", "/metro*", "/ctagr*", "/map*"],
       },
     ],
   },

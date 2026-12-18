@@ -41,8 +41,8 @@ export function Share({ initialParadaMetro, initialParadaBus, direccionMetro, co
     <Drawer>
       <DrawerTrigger asChild>
         {compact ? (
-          <Button variant="outline" size="icon" className="bg-background/90 backdrop-blur-sm shadow-md" aria-label="Compartir">
-            <ShareIcon />
+          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Compartir">
+            <ShareIcon className="h-4 w-4" />
           </Button>
         ) : (
           <Button variant="outline" className="w-full"><ShareIcon/>Compartir</Button>

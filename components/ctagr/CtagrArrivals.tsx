@@ -3,7 +3,7 @@
 import { CircleOffIcon, ClockIcon, Loader2Icon, RadioIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { HorarioCtagr, HorarioLineaCtagr, LlegadasCtagr, ParadaCtagr, ProximoCtagr } from "@/interfaces/ctagr";
+import { HorarioCtagr, HorarioLineaCtagr, LlegadasCtagr, ParadaCtagr, ProximoCtagr, VehiculoCtagr } from "@/interfaces/ctagr";
 import { getHorarioCtagr, getLlegadasCtagr } from "@/lib/ctagr";
 
 import { CtagrBadge } from "./CtagrBadge";
@@ -117,9 +117,10 @@ type CtagrArrivalsProps = {
   parada: ParadaCtagr;
   focus: CtagrFocus;
   onFocus: (focus: CtagrFocus) => void;
+  onVehicles?: (vehicles: VehiculoCtagr[]) => void;
 };
 
-export function CtagrArrivals({ parada, focus, onFocus }: CtagrArrivalsProps) {
+export function CtagrArrivals({ parada, focus, onFocus, onVehicles }: CtagrArrivalsProps) {
   const [llegadas, setLlegadas] = useState<LlegadasCtagr | null>(null);
   const [horario, setHorario] = useState<HorarioCtagr | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -131,9 +132,13 @@ export function CtagrArrivals({ parada, focus, onFocus }: CtagrArrivalsProps) {
     setHorario(null);
     setIsLoading(true);
     const load = async () => {
+      if (document.hidden) return;
       try {
         const data = await getLlegadasCtagr(parada.id);
-        if (active) setLlegadas(data);
+        if (active) {
+          setLlegadas(data);
+          onVehicles?.(data?.vehiculos ?? []);
+        }
       } finally {
         if (active) setIsLoading(false);
       }
@@ -147,6 +152,7 @@ export function CtagrArrivals({ parada, focus, onFocus }: CtagrArrivalsProps) {
       clearInterval(interval);
       clearInterval(clock);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parada.id]);
 
   const services = useMemo(() => (llegadas ? groupServices(llegadas.proximos) : []), [llegadas]);

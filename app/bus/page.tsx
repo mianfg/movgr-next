@@ -1,21 +1,8 @@
-import { getParadaBus } from "@/lib/bus";
-import { MainContent } from "../components/MainContent";
+import { redirect } from "next/navigation";
 
-export default async function BusPage({
-  searchParams
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-}) {
-  const idParadaFromSearchParams = (await searchParams).id;
-  const idParada = idParadaFromSearchParams
-    ? Array.isArray(idParadaFromSearchParams)
-      ? parseInt(idParadaFromSearchParams[0])
-      : parseInt(idParadaFromSearchParams)
-    : null;
-  const selectedParada = idParada ? await getParadaBus(idParada) || undefined : undefined;
-
-  return <MainContent
-    defaultTab="bus"
-    initialParadaBus={selectedParada}
-  />;
+// Old permalinks keep working: /bus?id=300 opens the same stop on the map.
+export default async function BusPage({ searchParams }: { searchParams: Promise<{ id?: string | string[] }> }) {
+  const raw = (await searchParams).id;
+  const id = Array.isArray(raw) ? raw[0] : raw;
+  redirect(id ? `/map?mode=bus&id=${encodeURIComponent(id)}` : "/map");
 }

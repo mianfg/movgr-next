@@ -1,6 +1,6 @@
 "use client";
 
-import { CoffeeIcon, InfoIcon } from "lucide-react";
+import { CoffeeIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,17 +11,13 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
-  DrawerTrigger,
 } from "@/components/ui/drawer";
 import Link from "next/link";
 import { Alert, AlertDescription } from "../ui/alert";
 
-export function About() {
+export function About({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <Drawer>
-      <DrawerTrigger asChild>
-        <Button variant="outline" className="w-full"><InfoIcon/>Información</Button>
-      </DrawerTrigger>
+    <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent>
         <div className="mx-auto w-full max-w-sm">
           <DrawerHeader>

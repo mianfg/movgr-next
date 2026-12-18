@@ -1,21 +1,8 @@
-import { DireccionMetro } from "@/interfaces/metro";
-import { getParadasMetro } from "@/lib/metro";
-import { MainContent } from "../components/MainContent";
+import { redirect } from "next/navigation";
 
-
-export default async function MetroPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-  }) {
-  const idParada = (await searchParams).id;
-  const direccion = (await searchParams).sentido === "Albolote" ? DireccionMetro.Albolote : DireccionMetro.Armilla;
-  const paradas = await getParadasMetro();
-  const selectedParada = paradas.find(p => p.id === idParada) || undefined;
-
-  return <MainContent
-    defaultTab="metro"
-    initialParadaMetro={selectedParada}
-    initialDireccionMetro={direccion}
-  />;
+// Old permalinks keep working: /metro?id=4&sentido=Armilla opens the station on the map.
+export default async function MetroPage({ searchParams }: { searchParams: Promise<{ id?: string | string[] }> }) {
+  const raw = (await searchParams).id;
+  const id = Array.isArray(raw) ? raw[0] : raw;
+  redirect(id ? `/map?mode=metro&id=${encodeURIComponent(id)}` : "/map");
 }

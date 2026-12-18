@@ -196,7 +196,12 @@ export function SearchPanel({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="z-[1100] w-64">
               <DropdownMenuCheckboxItem checked={lines} onCheckedChange={onLines}>
-                Dibujar recorrido de las líneas
+                <span className="flex flex-col">
+                  <span>Dibujar recorrido de las líneas</span>
+                  <span className="text-xs text-muted-foreground">
+                    {mode === "metro" ? "La línea del metro" : "Las de la parada que elijas"}
+                  </span>
+                </span>
               </DropdownMenuCheckboxItem>
               <DropdownMenuSeparator />
               <DropdownMenuSub>

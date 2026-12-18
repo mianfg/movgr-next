@@ -3,7 +3,16 @@
 import "leaflet/dist/leaflet.css";
 
 import L from "leaflet";
-import { LocateFixedIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { LayersIcon, LocateFixedIcon, MinusIcon, PlusIcon } from "lucide-react";
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useTheme } from "next-themes";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +30,7 @@ import { getLineaCtagrDetail, getParadasCtagr } from "@/lib/ctagr";
 import { getLineaMetroDetail, getParadasMetro } from "@/lib/metro";
 import { cachedFetch } from "@/lib/cache";
 import { usePlaces } from "@/lib/places";
-import { useSettings } from "@/lib/settings";
+import { Basemap, useSettings } from "@/lib/settings";
 import {
   Networks,
   SelectedStop,
@@ -70,13 +79,39 @@ const vehicleIcon = L.divIcon({
   iconAnchor: [11, 11],
 });
 
-function ThemeAwareTiles() {
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+const SATELLITE_ATTRIBUTION = "Esri, Maxar, Earthstar Geographics, &copy; OpenStreetMap contributors";
+
+function BasemapTiles({ basemap }: { basemap: Basemap }) {
   const { resolvedTheme } = useTheme();
+  if (basemap === "streets") {
+    return (
+      <TileLayer
+        key="streets"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        maxZoom={19}
+      />
+    );
+  }
+  if (basemap === "satellite") {
+    return (
+      <>
+        <TileLayer key="sat" attribution={SATELLITE_ATTRIBUTION} url={`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`} maxNativeZoom={19} maxZoom={19} />
+        <TileLayer key="sat-labels" url={`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`} maxNativeZoom={19} maxZoom={19} pane="shadowPane" />
+      </>
+    );
+  }
+  if (basemap === "terrain") {
+    return (
+      <TileLayer key="terrain" attribution={TILE_ATTRIBUTION} url={`${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`} maxNativeZoom={19} maxZoom={19} />
+    );
+  }
   const tiles = BASEMAP[resolvedTheme === "dark" ? "dark" : "light"];
   return (
     <>
-      <TileLayer key={`${tiles.base}`} attribution={TILE_ATTRIBUTION} url={tiles.base} maxNativeZoom={16} maxZoom={19} />
-      <TileLayer key={`${tiles.labels}`} url={tiles.labels} maxNativeZoom={16} maxZoom={19} pane="shadowPane" />
+      <TileLayer key={tiles.base} attribution={TILE_ATTRIBUTION} url={tiles.base} maxNativeZoom={16} maxZoom={19} />
+      <TileLayer key={tiles.labels} url={tiles.labels} maxNativeZoom={16} maxZoom={19} pane="shadowPane" />
     </>
   );
 }
@@ -213,7 +248,7 @@ function Layers({
 
   return (
     <>
-      {metroVisible && metroDetail?.shapes.map((shape, i) => (
+      {metroVisible && lines && metroDetail?.shapes.map((shape, i) => (
         <Polyline key={`metro-${i}`} positions={route(shape.points)} pathOptions={{ color: METRO_COLOR, weight: 4, opacity: 0.8 }} />
       ))}
       {busRoutes}
@@ -292,7 +327,7 @@ function Layers({
 export function TransportMap() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { networks, lines, setNetworks, setLines } = useSettings();
+  const { networks, lines, basemap, setNetworks, setLines, setBasemap } = useSettings();
   const places = usePlaces();
 
   const [busStops, setBusStops] = useState<ParadaBus[]>([]);
@@ -534,7 +569,7 @@ export function TransportMap() {
   return (
     <div className="relative h-[100dvh] w-full">
       <MapContainer center={GRANADA_CENTER} zoom={14} className="z-0 h-full w-full" zoomControl={false} preferCanvas>
-        <ThemeAwareTiles />
+        <BasemapTiles basemap={basemap} />
         <MapRef onMap={setMapInstance} />
         <ViewWatcher onView={setView} />
         <FlyToStop target={flyTarget} />
@@ -590,6 +625,22 @@ export function TransportMap() {
             <MinusIcon className="h-4 w-4" />
           </Button>
         </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" className="bg-background shadow-sm" aria-label="Estilo del mapa">
+              <LayersIcon className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="left" className="z-[1100] w-48">
+            <DropdownMenuLabel>Estilo del mapa</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={basemap} onValueChange={(v) => setBasemap(v as Basemap)}>
+              <DropdownMenuRadioItem value="auto">Mapa (según el tema)</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="streets">Calles</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="satellite">Satélite</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="terrain">Relieve</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button variant="outline" size="icon" className="bg-background shadow-sm" onClick={locate} aria-label="Mi ubicación">
           <LocateFixedIcon className="h-4 w-4" />
         </Button>
